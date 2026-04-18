@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>销售技能盘点</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--primary:#1B2A4A;--accent:#F59E0B;--accent-light:#FEF3C7;--bg:#FAFAF8;--card:#fff;--text:#1a1a1a;--muted:#888;--border:#e5e5e5;--radius:10px}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);line-height:1.6;-webkit-tap-highlight-color:transparent}
+#register{position:fixed;inset:0;background:linear-gradient(135deg,#1B2A4A 0%,#2D4A7A 100%);display:flex;align-items:center;justify-content:center;z-index:100;padding:24px}
+.reg-card{background:#fff;border-radius:20px;padding:40px 28px;width:100%;max-width:380px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.reg-card h1{font-size:22px;color:var(--primary);margin-bottom:6px}
+.reg-card p{color:var(--muted);font-size:14px;margin-bottom:28px}
+.reg-card input{width:100%;padding:14px 16px;border:2px solid var(--border);border-radius:var(--radius);font-size:16px;margin-bottom:14px;outline:none;transition:border .2s}
+.reg-card input:focus{border-color:var(--accent)}
+.reg-card button{width:100%;padding:15px;background:var(--primary);color:#fff;border:none;border-radius:var(--radius);font-size:16px;font-weight:600;cursor:pointer;transition:transform .1s,background .2s}
+.reg-card button:active{transform:scale(.97);background:#2D4A7A}
+#app{display:none;max-width:480px;margin:0 auto;padding:0 0 80px}
+.progress-bar{position:sticky;top:0;z-index:10;background:var(--bg);padding:12px 16px 8px}
+.progress-info{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;color:var(--muted)}
+.progress-info span:last-child{font-weight:600;color:var(--primary)}
+.progress-track{height:6px;background:var(--border);border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),#F97316);border-radius:3px;transition:width .4s ease}
+.tabs{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:8px 12px;gap:6px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;padding:8px 14px;border-radius:20px;font-size:13px;border:1.5px solid var(--border);background:#fff;color:var(--muted);cursor:pointer;white-space:nowrap;transition:all .2s;user-select:none}
+.tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.tab .done{font-size:11px;opacity:.7;margin-left:2px}
+.questions{padding:12px 16px}
+.q-card{background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04);border:1px solid var(--border)}
+.q-num{font-size:11px;color:var(--muted);margin-bottom:4px}
+.q-text{font-size:14px;margin-bottom:12px;line-height:1.5}
+.score-row{display:flex;gap:5px;flex-wrap:wrap}
+.score-btn{width:32px;height:32px;border-radius:8px;border:1.5px solid var(--border);background:#fff;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center}
+.score-btn:active{transform:scale(.9)}
+.score-btn.selected{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(245,158,11,.3)}
+#complete{display:none;text-align:center;padding:60px 24px}
+#complete .icon{font-size:48px;margin-bottom:16px}
+#complete h2{color:var(--primary);margin-bottom:8px}
+#complete p{color:var(--muted);font-size:14px}
+.toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(27,42,74,.9);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:200;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="register">
+  <div class="reg-card">
+    <h1>销售技能盘点</h1>
+    <p>请输入您的信息开始评分</p>
+    <input type="text" id="inputName" placeholder="您的姓名" autocomplete="off">
+    <input type="text" id="inputDept" placeholder="部门名称" autocomplete="off">
+    <button id="btnStart" onclick="doRegister()">开始评分</button>
+  </div>
+</div>
+
+<div id="app">
+  <div class="progress-bar">
+    <div class="progress-info">
+      <span>评分进度</span>
+      <span id="progressText">0/120</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="questions" id="questions"></div>
+</div>
+
+<div id="complete">
+  <div class="icon">&#x2705;</div>
+  <h2>评分完成！</h2>
+  <p>感谢您的参与，请耐心等待其他人完成。</p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API_BASE = 'https://sales-soreboard-lupgwekvna.cn-hangzhou.fcapp.run';
+const DIM_NAMES = ["目标明确","渴望成功","情商","社交能力","访前计划","接近客户","面谈","演示","验证","磋商","成交","访后分析"];
+const DIM_MAP = {};
+DIM_NAMES.forEach((name, i) => {
+  DIM_MAP[i] = [];
+  for (let k = 0; k < 10; k++) DIM_MAP[i].push(i + 12 * k);
+});
+
+let questions = [];
+let myName = '';
+let myDept = '';
+let ratings = {};
+let activeDim = 0;
+
+async function fetchJSON(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return r.json();
+}
+
+function loadLocal() {
+  try {
+    const d = JSON.parse(localStorage.getItem('scoreboard') || '{}');
+    if (d.name) { myName = d.name; myDept = d.department || ''; ratings = d.ratings || {}; return true; }
+  } catch(e) {}
+  return false;
+}
+
+function saveLocal() {
+  localStorage.setItem('scoreboard', JSON.stringify({ name: myName, department: myDept, ratings }));
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+async function doRegister() {
+  const name = document.getElementById('inputName').value.trim();
+  const dept = document.getElementById('inputDept').value.trim();
+  if (!name || !dept) { showToast('请填写姓名和部门'); return; }
+
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStart').textContent = '加载中...';
+
+  try {
+    const res = await fetchJSON(API_BASE + '/api/register', { name, department: dept });
+    if (!res.ok) { showToast(res.error || '注册失败'); document.getElementById('btnStart').disabled = false; document.getElementById('btnStart').textContent = '开始评分'; return; }
+
+    myName = name;
+    myDept = dept;
+    if (res.scores) {
+      for (const [k, v] of Object.entries(res.scores)) ratings[k] = v;
+    }
+    saveLocal();
+    loadQuestions();
+    showApp();
+  } catch(e) {
+    showToast('网络错误，请重试');
+    document.getElementById('btnStart').disabled = false;
+    document.getElementById('btnStart').textContent = '开始评分';
+  }
+}
+
+async function loadQuestions() {
+  try {
+    const res = await fetch(API_BASE + '/api/questions');
+    const data = await res.json();
+    questions = data.questions || [];
+  } catch(e) {
+    console.error('Failed to load questions');
+  }
+}
+
+function showApp() {
+  document.getElementById('register').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  renderTabs();
+  renderQuestions();
+  updateProgress();
+}
+
+function renderTabs() {
+  const container = document.getElementById('tabs');
+  container.innerHTML = '';
+  DIM_NAMES.forEach((name, i) => {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (i === activeDim ? ' active' : '');
+    const done = DIM_MAP[i].filter(idx => ratings[idx] !== undefined).length;
+    tab.innerHTML = name + '<span class="done"> ' + done + '/10</span>';
+    tab.onclick = () => { activeDim = i; renderTabs(); renderQuestions(); };
+    container.appendChild(tab);
+  });
+}
+
+function renderQuestions() {
+  const container = document.getElementById('questions');
+  container.innerHTML = '';
+  const indices = DIM_MAP[activeDim];
+  indices.forEach(idx => {
+    const text = questions[idx] || ('题目 ' + (idx + 1));
+    const score = ratings[idx];
+
+    const card = document.createElement('div');
+    card.className = 'q-card';
+
+    const num = document.createElement('div');
+    num.className = 'q-num';
+    num.textContent = 'Q' + (idx + 1);
+    card.appendChild(num);
+
+    const txt = document.createElement('div');
+    txt.className = 'q-text';
+    txt.textContent = text;
+    card.appendChild(txt);
+
+    const row = document.createElement('div');
+    row.className = 'score-row';
+    for (let s = 1; s <= 10; s++) {
+      const btn = document.createElement('div');
+      btn.className = 'score-btn' + (score === s ? ' selected' : '');
+      btn.textContent = s;
+      btn.onclick = () => doRate(idx, s);
+      row.appendChild(btn);
+    }
+    card.appendChild(row);
+    container.appendChild(card);
+  });
+}
+
+async function doRate(idx, score) {
+  const prevScore = ratings[idx];
+  ratings[idx] = score;
+  saveLocal();
+
+  renderQuestions();
+  renderTabs();
+  updateProgress();
+
+  try {
+    const res = await fetchJSON(API_BASE + '/api/rate', { name: myName, questionIndex: idx, score });
+    if (!res.ok) {
+      if (prevScore !== undefined) ratings[idx] = prevScore; else delete ratings[idx];
+      saveLocal();
+      renderQuestions();
+      renderTabs();
+      updateProgress();
+      showToast('评分失败：' + (res.error || '请重试'));
+      return;
+    }
+  } catch(e) {
+    showToast('网络错误，评分未保存');
+    return;
+  }
+
+  if (Object.keys(ratings).length === 120) {
+    document.getElementById('app').style.display = 'none';
+    document.getElementById('complete').style.display = 'block';
+  }
+}
+
+function updateProgress() {
+  const total = Object.keys(ratings).length;
+  document.getElementById('progressText').textContent = total + '/120';
+  document.getElementById('progressFill').style.width = (total / 120 * 100) + '%';
+}
+
+(async function init() {
+  if (loadLocal()) {
+    await loadQuestions();
+    try {
+      const res = await fetchJSON(API_BASE + '/api/register', { name: myName, department: myDept });
+      if (res.ok && res.scores) {
+        for (const [k, v] of Object.entries(res.scores)) {
+          if (ratings[k] === undefined) ratings[k] = v;
+        }
+        saveLocal();
+      }
+    } catch(e) {}
+    showApp();
+  } else {
+    await loadQuestions();
+  }
+})();
+</script>
+</body>
+</html>

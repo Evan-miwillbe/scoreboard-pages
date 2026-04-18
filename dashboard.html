@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>销售技能盘点 - 实时大屏</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0B0F1A;--card:rgba(15,25,50,0.7);--border:rgba(60,100,180,0.15);--text:#E8ECF1;--muted:#7B8BA3;--high:#00E5A0;--low:#FF6B6B;--mid:#FFD166}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;flex-direction:column}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 20% 50%,rgba(0,229,160,.03),transparent 50%),radial-gradient(ellipse at 80% 50%,rgba(255,107,107,.03),transparent 50%);pointer-events:none}
+.header{display:flex;align-items:center;justify-content:space-between;padding:12px 24px;border-bottom:1px solid var(--border);flex-shrink:0}
+.header h1{font-size:22px;font-weight:700;letter-spacing:1px;text-shadow:0 0 20px rgba(0,229,160,.2)}
+.header-center{display:flex;gap:4px;background:rgba(255,255,255,.06);border-radius:8px;padding:3px}
+.header-center button{padding:6px 16px;border:none;border-radius:6px;background:transparent;color:var(--muted);font-size:13px;font-weight:500;cursor:pointer;transition:all .2s}
+.header-center button.active{background:var(--text);color:var(--bg)}
+.header-center button:hover:not(.active){color:var(--text)}
+.header-right{display:flex;gap:24px;align-items:center;font-size:14px;color:var(--muted)}
+.stat{display:flex;flex-direction:column;align-items:center}
+.stat .val{font-size:20px;font-weight:700;color:var(--text)}
+.stat .label{font-size:11px;color:var(--muted);margin-top:2px}
+.grid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:10px;padding:12px 16px;overflow:hidden}
+.dim-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;overflow:hidden}
+.dim-card .dim-title{font-size:13px;font-weight:600;margin-bottom:4px;color:var(--text);display:flex;justify-content:space-between;align-items:center}
+.dim-card .dim-avg{font-size:16px;font-weight:700}
+.chart-wrap{flex:1;min-height:0}
+.dim-card:nth-child(1){animation:fadein .5s ease .05s both}
+.dim-card:nth-child(2){animation:fadein .5s ease .1s both}
+.dim-card:nth-child(3){animation:fadein .5s ease .15s both}
+.dim-card:nth-child(4){animation:fadein .5s ease .2s both}
+.dim-card:nth-child(5){animation:fadein .5s ease .25s both}
+.dim-card:nth-child(6){animation:fadein .5s ease .3s both}
+.dim-card:nth-child(7){animation:fadein .5s ease .35s both}
+.dim-card:nth-child(8){animation:fadein .5s ease .4s both}
+.dim-card:nth-child(9){animation:fadein .5s ease .45s both}
+.dim-card:nth-child(10){animation:fadein .5s ease .5s both}
+.dim-card:nth-child(11){animation:fadein .5s ease .55s both}
+.dim-card:nth-child(12){animation:fadein .5s ease .6s both}
+@keyframes fadein{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* Data table view */
+#dataView{flex:1;display:none;flex-direction:column;padding:0 16px 12px;overflow:hidden}
+.data-toolbar{display:flex;gap:10px;align-items:center;padding:10px 0;flex-shrink:0}
+.data-toolbar .btn{padding:8px 18px;background:rgba(0,229,160,.15);color:var(--high);border:1px solid rgba(0,229,160,.3);border-radius:8px;font-size:13px;cursor:pointer;font-weight:500;transition:all .2s}
+.data-toolbar .btn:hover{background:rgba(0,229,160,.25)}
+.table-wrap{flex:1;overflow:auto;border-radius:10px;border:1px solid var(--border)}
+.table-wrap::-webkit-scrollbar{width:6px;height:6px}
+.table-wrap::-webkit-scrollbar-track{background:var(--bg)}
+.table-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+thead{position:sticky;top:0;z-index:2}
+th{background:rgba(15,25,50,.95);color:var(--muted);padding:8px 10px;text-align:center;font-weight:600;white-space:nowrap;border-bottom:1px solid var(--border)}
+th:first-child{text-align:left;position:sticky;left:0;z-index:3;background:rgba(15,25,50,.95)}
+td{padding:6px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,.04);color:var(--text)}
+td:first-child{text-align:left;font-weight:600;position:sticky;left:0;z-index:1;background:rgba(11,15,26,.95);white-space:nowrap}
+td.empty{color:rgba(255,255,255,.15)}
+tr:hover td{background:rgba(0,229,160,.04)}
+tr:hover td:first-child{background:rgba(11,15,26,.98)}
+.dim-header td{background:rgba(15,25,50,.6);color:var(--high);font-weight:600;font-size:11px;text-align:left;padding:5px 10px}
+.dim-header td:first-child{background:rgba(15,25,50,.6)}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>销售技能盘点实时大屏</h1>
+  <div class="header-center">
+    <button class="active" onclick="switchView('chart')">图表</button>
+    <button onclick="switchView('data')">数据</button>
+  </div>
+  <div class="header-right">
+    <div class="stat"><div class="val" id="statPeople">0</div><div class="label">已参与人数</div></div>
+    <div class="stat"><div class="val" id="statDone">0</div><div class="label">已完成人数</div></div>
+    <div class="stat"><div class="val" id="statRatings">0</div><div class="label">总评分数</div></div>
+    <div class="val" id="clock" style="font-size:18px;font-weight:500;min-width:60px;text-align:right"></div>
+  </div>
+</div>
+<div class="grid" id="grid"></div>
+<div id="dataView">
+  <div class="data-toolbar">
+    <button class="btn" onclick="exportCSV()">导出 CSV</button>
+    <span style="color:var(--muted);font-size:13px" id="dataInfo"></span>
+  </div>
+  <div class="table-wrap" id="tableWrap"></div>
+</div>
+
+<script>
+const API_BASE = 'https://sales-soreboard-lupgwekvna.cn-hangzhou.fcapp.run';
+const DIMS = ["目标明确","渴望成功","情商","社交能力","访前计划","接近客户","面谈","演示","验证","磋商","成交","访后分析"];
+const charts = {};
+let questions = [];
+let currentView = 'chart';
+let rawData = null;
+
+function getColor(val) {
+  if (val === 0) return 'rgba(255,255,255,0.1)';
+  if (val >= 7) return '#00E5A0';
+  if (val >= 5) return '#FFD166';
+  return '#FF6B6B';
+}
+
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.header-center button').forEach(b => b.classList.toggle('active', b.textContent === (view === 'chart' ? '图表' : '数据')));
+  document.getElementById('grid').style.display = view === 'chart' ? 'grid' : 'none';
+  document.getElementById('dataView').style.display = view === 'data' ? 'flex' : 'none';
+  if (view === 'chart') {
+    Object.values(charts).forEach(c => c.chart.resize());
+  } else if (rawData) {
+    renderTable(rawData);
+  }
+}
+
+function renderTable(data) {
+  const wrap = document.getElementById('tableWrap');
+  document.getElementById('dataInfo').textContent = data.people.length + ' 人 · ' + data.stats.totalRatings + ' 条评分';
+
+  let html = '<table><thead><tr><th>姓名</th>';
+  for (let i = 0; i < 120; i++) {
+    html += '<th title="' + escHtml(data.questions[i] || '') + '">Q' + (i + 1) + '</th>';
+  }
+  html += '</tr></thead><tbody>';
+
+  for (const p of data.people) {
+    for (let d = 0; d < 12; d++) {
+      html += '<tr class="dim-header"><td>' + (d === 0 ? escHtml(p.name) : '') + '</td>';
+      for (let k = 0; k < 10; k++) {
+        const idx = d + 12 * k;
+        html += '<td>' + (k === 0 ? DIMS[d] : '') + '</td>';
+      }
+    }
+    // Data rows (grouped by dimension)
+    // Actually let's simplify: just show all 120 scores in one row
+    break;
+  }
+
+  // Reset - simpler approach: one row per person, 120 columns
+  html = '<table><thead><tr><th>姓名</th>';
+  for (let d = 0; d < 12; d++) {
+    html += '<th colspan="10" style="text-align:center;border-left:1px solid var(--border)">' + DIMS[d] + '</th>';
+  }
+  html += '</tr><tr><th></th>';
+  for (let d = 0; d < 12; d++) {
+    for (let k = 0; k < 10; k++) {
+      const idx = d + 12 * k;
+      html += '<th title="' + escHtml(data.questions[idx] || '') + '" style="' + (k === 0 ? 'border-left:1px solid var(--border);' : '') + '">Q' + (idx + 1) + '</th>';
+    }
+  }
+  html += '</tr></thead><tbody>';
+
+  for (const p of data.people) {
+    html += '<tr><td>' + escHtml(p.name) + '</td>';
+    for (let d = 0; d < 12; d++) {
+      for (let k = 0; k < 10; k++) {
+        const idx = d + 12 * k;
+        const v = p.scores[idx];
+        const style = k === 0 ? 'border-left:1px solid var(--border);' : '';
+        if (v !== undefined) {
+          const c = v >= 7 ? 'var(--high)' : v >= 5 ? 'var(--mid)' : 'var(--low)';
+          html += '<td style="' + style + 'color:' + c + '">' + v + '</td>';
+        } else {
+          html += '<td class="empty" style="' + style + '">-</td>';
+        }
+      }
+    }
+    html += '</tr>';
+  }
+
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function initCharts() {
+  const grid = document.getElementById('grid');
+  DIMS.forEach((name, i) => {
+    const card = document.createElement('div');
+    card.className = 'dim-card';
+    const indices = [];
+    for (let k = 0; k < 10; k++) indices.push(i + 12 * k);
+
+    card.innerHTML = '<div class="dim-title"><span>' + name + '</span><span class="dim-avg" id="avg' + i + '">-</span></div><div class="chart-wrap" id="chart' + i + '"></div>';
+    grid.appendChild(card);
+
+    const chart = echarts.init(document.getElementById('chart' + i), null, { renderer: 'canvas' });
+    charts[i] = { chart, indices };
+
+    chart.setOption({
+      animation: true, animationDuration: 500, animationEasing: 'cubicOut',
+      grid: { left: 36, right: 40, top: 4, bottom: 4 },
+      xAxis: { type: 'value', min: 0, max: 10, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }, axisLabel: { show: false }, axisLine: { show: false }, axisTick: { show: false } },
+      yAxis: { type: 'category', data: indices.map(idx => 'Q' + (idx + 1)), axisLabel: { color: '#7B8BA3', fontSize: 10 }, axisLine: { show: false }, axisTick: { show: false } },
+      series: [{
+        type: 'bar', data: indices.map(() => ({ value: 0, itemStyle: { color: 'rgba(255,255,255,0.1)' } })),
+        barWidth: '60%',
+        label: { show: true, position: 'right', color: '#7B8BA3', fontSize: 10, formatter: function(p) { return p.value > 0 ? p.value : ''; } },
+        itemStyle: { borderRadius: [0, 3, 3, 0] }
+      }],
+      tooltip: { trigger: 'axis', confine: true, position: [10, 0], backgroundColor: 'rgba(15,25,50,0.95)', borderColor: 'rgba(60,100,180,0.3)', textStyle: { color: '#E8ECF1', fontSize: 12, width: 180, overflow: 'break' }, formatter: function(params) {
+          const p = params[0];
+          if (!p) return '';
+          const idx = indices[p.dataIndex];
+          const text = questions[idx] || '';
+          return '<b>Q' + (idx + 1) + '</b><br/>' + text + '<br/>平均分: <b>' + p.value + '</b>';
+        } }
+    });
+  });
+}
+
+function updateCharts(data) {
+  if (!data || !data.dimensions) return;
+
+  data.dimensions.forEach((dim, i) => {
+    const c = charts[i];
+    if (!c) return;
+    const values = dim.questions.map(q => ({
+      value: q.average,
+      itemStyle: { color: getColor(q.average) }
+    }));
+    c.chart.setOption({ series: [{ data: values }] });
+
+    const answered = dim.questions.filter(q => q.responseCount > 0);
+    const avg = answered.length > 0 ? dim.questions.reduce((s, q) => s + q.average, 0) / answered.length : 0;
+    const avgEl = document.getElementById('avg' + i);
+    if (avgEl) { avgEl.textContent = avg > 0 ? avg.toFixed(1) : '-'; avgEl.style.color = getColor(avg); }
+  });
+
+  if (data.stats) {
+    document.getElementById('statPeople').textContent = data.stats.totalRegistered || 0;
+    document.getElementById('statDone').textContent = data.stats.totalCompleted || 0;
+    document.getElementById('statRatings').textContent = data.stats.totalRatings || 0;
+  }
+}
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toTimeString().slice(0, 8);
+}
+
+async function poll() {
+  try {
+    const r = await fetch(API_BASE + '/api/dashboard');
+    const data = await r.json();
+    updateCharts(data);
+  } catch(e) {}
+}
+
+async function pollRaw() {
+  if (currentView !== 'data') return;
+  try {
+    const r = await fetch(API_BASE + '/api/rawdata');
+    rawData = await r.json();
+    renderTable(rawData);
+  } catch(e) {}
+}
+
+function exportCSV() {
+  window.open(API_BASE + '/api/export-csv', '_blank');
+}
+
+window.addEventListener('resize', () => {
+  Object.values(charts).forEach(c => c.chart.resize());
+});
+
+(async function() {
+  try {
+    const r = await fetch(API_BASE + '/api/questions');
+    const d = await r.json();
+    questions = d.questions || [];
+  } catch(e) {}
+  initCharts();
+  updateClock();
+  setInterval(updateClock, 1000);
+  poll();
+  setInterval(poll, 1000);
+  setInterval(pollRaw, 3000);
+})();
+</script>
+</body>
+</html>
